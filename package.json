@@ -1,0 +1,22 @@
+{
+  "name": "bun-hono-salesforce-backend",
+  "version": "0.1.0",
+  "description": "Hono backend with Salesforce OAuth (PKCE), auto-refreshing SalesforceClient, and a pluggable token store.",
+  "author": "Shri",
+  "license": "MIT",
+  "type": "module",
+  "main": "server/index.ts",
+  "scripts": {
+    "dev": "bun --hot server/index.ts",
+    "start": "bun server/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.6.14",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.14",
+    "typescript": "^5.6.3"
+  }
+}

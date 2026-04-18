@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>bun-hono-salesforce-backend — test page</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: ui-sans-serif, system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.4; }
+      button { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; margin-right: .5rem; }
+      pre { background: #1115; padding: 1rem; border-radius: 6px; overflow: auto; max-height: 400px; }
+      .row { margin: 1rem 0; }
+      .pill { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; }
+      .ok { background: #2a7; color: white; }
+      .no { background: #a33; color: white; }
+    </style>
+  </head>
+  <body>
+    <h1>Salesforce OAuth (PKCE) test page</h1>
+    <p>
+      Status:
+      <span id="status" class="pill no">checking…</span>
+      <span id="who"></span>
+    </p>
+
+    <div class="row">
+      <button id="login">Login with Salesforce</button>
+      <button id="logout">Logout</button>
+    </div>
+
+    <div class="row">
+      <button id="limits">GET /api/sf/limits</button>
+      <button id="orgs">GET /api/sf/orgs</button>
+    </div>
+
+    <pre id="out">(no output yet)</pre>
+
+    <script>
+      const out = document.getElementById('out');
+      const statusEl = document.getElementById('status');
+      const whoEl = document.getElementById('who');
+
+      function show(data) {
+        out.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+      }
+
+      async function refreshStatus() {
+        try {
+          const r = await fetch('/auth/sf/status');
+          const d = await r.json();
+          if (d.connected) {
+            statusEl.textContent = 'connected';
+            statusEl.className = 'pill ok';
+            whoEl.textContent = ` — ${d.username || ''} @ ${d.instanceUrl || ''}`;
+          } else {
+            statusEl.textContent = 'not connected';
+            statusEl.className = 'pill no';
+            whoEl.textContent = '';
+          }
+        } catch (e) { show(String(e)); }
+      }
+
+      document.getElementById('login').onclick = async () => {
+        const r = await fetch('/auth/sf/authorize');
+        const d = await r.json();
+        if (d.authorizationUrl) window.location.href = d.authorizationUrl;
+        else show(d);
+      };
+
+      document.getElementById('logout').onclick = async () => {
+        await fetch('/auth/sf/logout', { method: 'POST' });
+        await refreshStatus();
+        show('logged out');
+      };
+
+      async function call(path) {
+        const r = await fetch(path);
+        const text = await r.text();
+        try { show({ status: r.status, body: JSON.parse(text) }); }
+        catch { show({ status: r.status, body: text }); }
+      }
+
+      document.getElementById('limits').onclick = () => call('/api/sf/limits');
+      document.getElementById('orgs').onclick = () => call('/api/sf/orgs');
+
+      refreshStatus();
+    </script>
+  </body>
+</html>
