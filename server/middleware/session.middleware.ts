@@ -2,6 +2,7 @@ import type { MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { AppEnv } from "../types.ts";
+import { appContext } from "../context/app-context.ts";
 
 const COOKIE_NAME = "sid";
 
@@ -26,21 +27,20 @@ function verify(signed: string, secret: string): string | null {
  * Issues an opaque session id in a signed, httpOnly cookie on first request.
  * The id is the only thing the TokenStore uses as a key in this template.
  */
-export function sessionMiddleware(secret: string): MiddlewareHandler<AppEnv> {
-  return async (c, next) => {
-    const raw = getCookie(c, COOKIE_NAME);
-    let sid = raw ? verify(raw, secret) : null;
-    if (!sid) {
-      sid = randomUUID();
-      setCookie(c, COOKIE_NAME, sign(sid, secret), {
-        httpOnly: true,
-        sameSite: "Lax",
-        path: "/",
-        secure: false, // flip to true behind HTTPS
-        maxAge: 60 * 60 * 24 * 30,
-      });
-    }
-    c.set("sessionId", sid);
-    await next();
-  };
-}
+export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const secret = appContext.env.SESSION_SECRET;
+  const raw = getCookie(c, COOKIE_NAME);
+  let sid = raw ? verify(raw, secret) : null;
+  if (!sid) {
+    sid = randomUUID();
+    setCookie(c, COOKIE_NAME, sign(sid, secret), {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: false, // flip to true behind HTTPS
+      maxAge: 60 * 60 * 24 * 30,
+    });
+  }
+  c.set("sessionId", sid);
+  await next();
+};

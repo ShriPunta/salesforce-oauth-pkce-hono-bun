@@ -8,6 +8,11 @@ const EnvSchema = z.object({
   SF_LOGIN_URL: z.string().url().default("https://login.salesforce.com"),
   SF_API_VERSION: z.string().default("60.0"),
   PORT: z.coerce.number().int().positive().default(3000),
+  // Comma-separated list of allowed origins. Use "*" to allow any (disables credentials).
+  CORS_ORIGINS: z
+    .string()
+    .default("http://localhost:3000")
+    .transform((s) => s.split(",").map((o) => o.trim()).filter(Boolean)),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

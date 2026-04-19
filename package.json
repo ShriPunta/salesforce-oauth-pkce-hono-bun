@@ -5,10 +5,10 @@
   "author": "Shri",
   "license": "MIT",
   "type": "module",
-  "main": "server/index.ts",
+  "main": "server/main.ts",
   "scripts": {
-    "dev": "bun --hot server/index.ts",
-    "start": "bun server/index.ts",
+    "dev": "bun --hot server/main.ts",
+    "start": "bun server/main.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

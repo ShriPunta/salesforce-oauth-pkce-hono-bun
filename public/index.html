@@ -13,6 +13,18 @@
       .pill { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; }
       .ok { background: #2a7; color: white; }
       .no { background: #a33; color: white; }
+      fieldset { border: 1px solid #8885; border-radius: 6px; padding: .75rem 1rem; }
+      legend { padding: 0 .4rem; font-size: .85rem; opacity: .8; }
+      .tabs { display: inline-flex; border: 1px solid #8885; border-radius: 6px; overflow: hidden; }
+      .tabs button { margin: 0; border: 0; background: transparent; padding: .45rem .9rem; font-size: .9rem; }
+      .tabs button.active { background: #4a90e2; color: white; }
+      .domain-input { display: flex; align-items: stretch; border: 1px solid #8885; border-radius: 6px; overflow: hidden; margin-top: .5rem; }
+      .domain-input span { padding: .5rem .6rem; background: #8881; font-size: .8rem; opacity: .8; }
+      .domain-input input { flex: 1; padding: .5rem .6rem; border: 0; background: transparent; font-size: .9rem; outline: none; color: inherit; }
+      .domain-input.invalid { border-color: #e66; }
+      .field-error { color: #e66; font-size: .8rem; margin-top: .3rem; min-height: 1rem; }
+      label.inline { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; margin-right: 1rem; }
+      select { padding: .35rem .5rem; font-size: .9rem; }
     </style>
   </head>
   <body>
@@ -22,6 +34,42 @@
       <span id="status" class="pill no">checking…</span>
       <span id="who"></span>
     </p>
+
+    <fieldset class="row">
+      <legend>Connection options</legend>
+      <div class="tabs" role="tablist" id="envTabs">
+        <button type="button" data-env="production" class="active">Production</button>
+        <button type="button" data-env="sandbox">Sandbox</button>
+        <button type="button" data-env="custom">Custom Domain</button>
+      </div>
+
+      <div id="customDomainWrap" style="display:none">
+        <div class="domain-input" id="customDomainBox">
+          <span>https://</span>
+          <input id="customDomain" type="text" placeholder="my-company" autocomplete="off" />
+          <span id="domainSuffix">.my.salesforce.com</span>
+        </div>
+        <div class="field-error" id="customDomainError"></div>
+      </div>
+
+      <div class="row" style="margin-bottom:0">
+        <label class="inline">
+          API version:
+          <select id="apiVersion">
+            <option value="">(server default)</option>
+            <option>63.0</option>
+            <option>62.0</option>
+            <option>61.0</option>
+            <option>60.0</option>
+            <option>59.0</option>
+            <option>58.0</option>
+          </select>
+        </label>
+        <label class="inline">
+          <input type="checkbox" id="forceReauth" /> Force re-authentication
+        </label>
+      </div>
+    </fieldset>
 
     <div class="row">
       <button id="login">Login with Salesforce</button>
@@ -36,41 +84,119 @@
     <pre id="out">(no output yet)</pre>
 
     <script>
-      const out = document.getElementById('out');
-      const statusEl = document.getElementById('status');
-      const whoEl = document.getElementById('who');
+      // --- Ported from SFTools frontend/src/lib/utils.ts ---
+      function cleanCustomDomainString(domain) {
+        if (!domain) return "";
+        return domain
+          .trim()
+          .replaceAll("https://", "")
+          .replaceAll("http://", "")
+          .replaceAll("www.", "")
+          .split("/")[0]
+          .replaceAll(".sandbox", "")
+          .replaceAll(".my", "")
+          .replaceAll(".lightning", "")
+          .replaceAll(".file", "")
+          .replaceAll(".salesforce.com", "")
+          .replaceAll(".site.com", "")
+          .replaceAll(".force.com", "")
+          .replaceAll(".salesforce-setup.com", "");
+      }
+      function getDomainSuffix(subdomain) {
+        const cleaned = cleanCustomDomainString(subdomain);
+        if (cleaned?.includes("--")) return ".sandbox.my.salesforce.com";
+        return ".my.salesforce.com";
+      }
+
+      const out = document.getElementById("out");
+      const statusEl = document.getElementById("status");
+      const whoEl = document.getElementById("who");
+      const customWrap = document.getElementById("customDomainWrap");
+      const customDomainBox = document.getElementById("customDomainBox");
+      const customDomainInput = document.getElementById("customDomain");
+      const customDomainError = document.getElementById("customDomainError");
+      const domainSuffixEl = document.getElementById("domainSuffix");
+      const apiVersionEl = document.getElementById("apiVersion");
+      const forceReauthEl = document.getElementById("forceReauth");
+
+      let environment = "production"; // "production" | "sandbox" | "custom"
 
       function show(data) {
-        out.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+        out.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+      }
+
+      // Tab switching
+      for (const btn of document.querySelectorAll("#envTabs button")) {
+        btn.addEventListener("click", () => {
+          environment = btn.dataset.env;
+          for (const b of document.querySelectorAll("#envTabs button")) {
+            b.classList.toggle("active", b === btn);
+          }
+          customWrap.style.display = environment === "custom" ? "" : "none";
+          if (environment !== "custom") clearCustomDomainError();
+        });
+      }
+
+      function clearCustomDomainError() {
+        customDomainError.textContent = "";
+        customDomainBox.classList.remove("invalid");
+      }
+
+      customDomainInput.addEventListener("input", (e) => {
+        const cleaned = cleanCustomDomainString(e.target.value);
+        if (cleaned !== e.target.value) e.target.value = cleaned;
+        domainSuffixEl.textContent = getDomainSuffix(cleaned);
+        if (cleaned) clearCustomDomainError();
+      });
+
+      function buildLoginUrl() {
+        if (environment === "production") return "https://login.salesforce.com";
+        if (environment === "sandbox") return "https://test.salesforce.com";
+        const cleaned = cleanCustomDomainString(customDomainInput.value);
+        if (!cleaned) return null;
+        return `https://${cleaned}${getDomainSuffix(cleaned)}`;
       }
 
       async function refreshStatus() {
         try {
-          const r = await fetch('/auth/sf/status');
+          const r = await fetch("/auth/sf/status");
           const d = await r.json();
           if (d.connected) {
-            statusEl.textContent = 'connected';
-            statusEl.className = 'pill ok';
-            whoEl.textContent = ` — ${d.username || ''} @ ${d.instanceUrl || ''}`;
+            statusEl.textContent = "connected";
+            statusEl.className = "pill ok";
+            whoEl.textContent = ` — ${d.username || ""} @ ${d.instanceUrl || ""}`;
           } else {
-            statusEl.textContent = 'not connected';
-            statusEl.className = 'pill no';
-            whoEl.textContent = '';
+            statusEl.textContent = "not connected";
+            statusEl.className = "pill no";
+            whoEl.textContent = "";
           }
         } catch (e) { show(String(e)); }
       }
 
-      document.getElementById('login').onclick = async () => {
-        const r = await fetch('/auth/sf/authorize');
+      document.getElementById("login").onclick = async () => {
+        const loginUrl = buildLoginUrl();
+        if (environment === "custom" && !loginUrl) {
+          customDomainError.textContent = "Enter a custom domain (e.g. my-company).";
+          customDomainBox.classList.add("invalid");
+          customDomainInput.focus();
+          return;
+        }
+        clearCustomDomainError();
+        const params = new URLSearchParams();
+        if (loginUrl) params.set("loginUrl", loginUrl);
+        if (apiVersionEl.value) params.set("apiVersion", apiVersionEl.value);
+        if (forceReauthEl.checked) params.set("prompt", "login consent");
+
+        const r = await fetch(`/auth/sf/authorize?${params}`);
         const d = await r.json();
         if (d.authorizationUrl) window.location.href = d.authorizationUrl;
         else show(d);
       };
 
-      document.getElementById('logout').onclick = async () => {
-        await fetch('/auth/sf/logout', { method: 'POST' });
+      document.getElementById("logout").onclick = async () => {
+        await fetch("/auth/sf/logout", { method: "POST" });
         await refreshStatus();
-        show('logged out');
+        show("logged out");
       };
 
       async function call(path) {
@@ -80,8 +206,8 @@
         catch { show({ status: r.status, body: text }); }
       }
 
-      document.getElementById('limits').onclick = () => call('/api/sf/limits');
-      document.getElementById('orgs').onclick = () => call('/api/sf/orgs');
+      document.getElementById("limits").onclick = () => call("/api/sf/limits");
+      document.getElementById("orgs").onclick = () => call("/api/sf/orgs");
 
       refreshStatus();
     </script>

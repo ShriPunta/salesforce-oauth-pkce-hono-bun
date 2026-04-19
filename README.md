@@ -1,22 +1,21 @@
 # bun-hono-salesforce-backend
 
-Minimal, opinionated Hono backend that wires up Salesforce OAuth (PKCE), an
-auto-refreshing `SalesforceClient`, and a **pluggable** token store. No
-Supabase, no DB lock-in — bring your own persistence.
+Minimal, opinionated Hono backend that wires up Salesforce OAuth (PKCE), an auto-refreshing `SalesforceClient`, and a **pluggable** token store. No DB lock-in - bring your own persistence.
 
-Stack: **Bun** runtime (Node-compatible — uses Hono's fetch-export entry
-pattern, no `Bun.serve` / `Bun.file`).
+Stack: **Bun** runtime (Node-compatible, it uses Hono's fetch-export entry pattern, no `Bun.serve` / `Bun.file`).
 
 ## Layout
 
 ```
 server/
-  index.ts                          # Hono entry (Bun + Node compatible)
-  routes/sf.oauth.ts                # /auth/sf/{authorize,callback,status,logout}
-  routes/api/sf.ts                  # sample protected routes using c.var.sfClient
-  client/SalesforceClient.ts        # REST client w/ single-shot auto-refresh
-  middleware/sf-connection.ts       # loads connection -> attaches sfClient
-  middleware/session.ts             # signed-cookie sessionId
+  main.ts                                # Hono entry (Bun + Node compatible)
+  config/env.ts                          # zod-validated env loader
+  routes/base.router.ts                  # composes sub-routers
+  routes/sf-oauth.router.ts              # /auth/sf/{authorize,callback,status,logout}
+  routes/sf-api.protected.router.ts      # sample protected routes using c.var.sfClient
+  client/SalesforceClient.ts             # REST client w/ single-shot auto-refresh
+  middleware/sf-connection.middleware.ts # loads connection -> attaches sfClient
+  middleware/session.middleware.ts       # signed-cookie sessionId
   services/
     salesforce-oauth.service.ts     # PKCE auth URL, token exchange, refresh, introspect
     salesforce-connection.service.ts# bridge between OAuth payloads and TokenStore
@@ -40,25 +39,25 @@ bun dev
 ```
 
 In your Salesforce Connected App:
-- Enable OAuth, scopes: `api refresh_token web offline_access`.
+- Enable OAuth, scopes: `api, web, refresh_token, offline_access, openid`.
 - Callback URL: `http://localhost:3000/auth/sf/callback` (must match `SF_REDIRECT_URI`).
 - Enable PKCE. If you also want introspection, keep the client secret and put it in `SF_CLIENT_SECRET`.
 
 ## Swapping the TokenStore
 
-The default `MemoryTokenStore` is fine for local dev only — it forgets
-everything on restart. Implement `TokenStore` (`server/store/types.ts`) with
-your preferred backend (Redis, Postgres, Supabase, KV, etc.) and pass it in:
+- The default `MemoryTokenStore` is fine for local dev only.
+- It forgets everything on restart.
+- Implement `TokenStore` (`server/store/types.ts`) with your preferred backend (Redis, Postgres, Supabase, KV, etc.) and pass it in:
 
 ```ts
-import { createApp } from "./server/index.ts";
+import { createApp } from "./server/main.ts";
 import { MyRedisTokenStore } from "./my-redis-store.ts";
 
 const app = createApp({ store: new MyRedisTokenStore(redis) });
 export default { port: 3000, fetch: app.fetch };
 ```
 
-The interface has six methods — three for transient PKCE state
+The interface has six methods  three for transient PKCE state
 (`putPendingState` / `takePendingState`) and three for the active connection
 (`saveConnection` / `getConnection` / `updateTokens` / `deleteConnection`).
 This template keys everything by the browser session id; a multi-user app
@@ -74,7 +73,7 @@ coalesced via an in-process promise; for multi-instance deployments your
 
 `onTokenRefresh` (set up in `middleware/sf-connection.ts`) writes the new
 tokens back through `TokenStore.updateTokens`. `onTokenRefreshFailure` deletes
-the dead connection so the user re-authenticates — swap that for a
+the dead connection so the user re-authenticates  swap that for a
 "mark-as-failed" UX if you want.
 
 ## Verification
@@ -93,9 +92,9 @@ environment):
 To verify end-to-end yourself: fill in `.env` with a real Connected App,
 `bun dev`, open `http://localhost:3000`, click **Login with Salesforce**, then
 click **GET /api/sf/limits**. To force a refresh, mutate the stored access
-token in the running process (e.g. via a debugger) and click again — the
+token in the running process (e.g. via a debugger) and click again  the
 client should silently refresh and succeed.
 
 ## License
 
-MIT — Copyright (c) 2026 Shri.
+MIT  Copyright (c) 2026 Shri.

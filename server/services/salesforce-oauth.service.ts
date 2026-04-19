@@ -28,6 +28,28 @@ export interface SalesforceUserInfoResponse {
   [k: string]: unknown;
 }
 
+export interface SalesforceIntrospection {
+  active: boolean;
+  expiresAt: Date | null;
+  issuedAt: Date | null;
+  scope?: string;
+  username?: string;
+  clientId?: string;
+  tokenType?: string;
+  sub?: string;
+}
+
+interface SalesforceIntrospectRaw {
+  active?: boolean;
+  exp?: number;
+  iat?: number;
+  scope?: string;
+  username?: string;
+  client_id?: string;
+  token_type?: string;
+  sub?: string;
+}
+
 const DEFAULT_SCOPE = ["api", "refresh_token", "web", "offline_access"];
 
 /**
@@ -104,13 +126,13 @@ export class SalesforceOAuthService {
   }
 
   /**
-   * RFC 7662 token introspection — returns the real expiration as a Date, or null.
-   * Useful because SF doesn't return `expires_in` on the token response.
+   * RFC 7662 token introspection. Returns a normalized view of the SF response,
+   * or `null` if the app is a public client (no client_secret) or SF errored.
    */
   async introspectToken(
     accessToken: string,
     instanceUrl?: string,
-  ): Promise<Date | null> {
+  ): Promise<SalesforceIntrospection | null> {
     if (!this.config.clientSecret) return null; // requires confidential client
     try {
       const base = instanceUrl ?? this.config.loginUrl;
@@ -126,11 +148,38 @@ export class SalesforceOAuthService {
         body: `token=${encodeURIComponent(accessToken)}&token_type_hint=access_token`,
       });
       if (!res.ok) return null;
-      const data = (await res.json()) as { active?: boolean; exp?: number };
-      if (data.active && data.exp) return new Date(data.exp * 1000);
-      return null;
+      const data = (await res.json()) as SalesforceIntrospectRaw;
+      return {
+        active: data.active === true,
+        expiresAt: data.exp ? new Date(data.exp * 1000) : null,
+        issuedAt: data.iat ? new Date(data.iat * 1000) : null,
+        scope: data.scope,
+        username: data.username,
+        clientId: data.client_id,
+        tokenType: data.token_type,
+        sub: data.sub,
+      };
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Revoke an access or refresh token via /services/oauth2/revoke.
+   * Per SF: revoking a refresh token also revokes associated access tokens.
+   * Returns true on HTTP 200, false otherwise. Does not throw.
+   */
+  async revokeToken(token: string, instanceUrl?: string): Promise<boolean> {
+    try {
+      const base = instanceUrl ?? this.config.loginUrl;
+      const res = await fetch(`${base}/services/oauth2/revoke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `token=${encodeURIComponent(token)}`,
+      });
+      return res.ok;
+    } catch {
+      return false;
     }
   }
 
