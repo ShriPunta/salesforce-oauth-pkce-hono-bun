@@ -1,8 +1,23 @@
 # bun-hono-salesforce-backend
+![Screenshot of the App](assets/screenshot_1.png)
 
-Minimal, opinionated Hono backend that wires up Salesforce OAuth (PKCE), an auto-refreshing `SalesforceClient`, and a **pluggable** token store. No DB lock-in — bring your own persistence.
+Minimal, opinionated Hono backend that wires up Salesforce OAuth (PKCE), an auto-refreshing `SalesforceClient`, and a **pluggable** token store. No DB lock-in, bring your own persistence.
 
 Stack: **Bun** runtime · Hono · Zod · TypeScript.
+
+## Inspiration
+
+While building [SFDevTools](https://www.sfdevtools.com), I struggled and learned a lot of things while building a secure Salesforce OAuth 2.0 Flow for Web Apps with PKCE and refresh tokens (via Connected Apps). I have tried to compile my learnings into a minimal reproducible Salesforce OAuth code repo which you can copy and hopefully it will save you lots of time in your app.
+
+## Features
+
+- **Test Page**: It features a simple `public/index.html` where you can test the OAuth flow. Utility functions include `cleanCustomDomainString` to clean a pasted URL to use a custom domain of choice, and `forceReauth` if the user wishes to explicitly re-login.
+- **Route Organization**: The server is organized by public and protected routes. Protected routes expect a valid session, validated by middleware. Core PKCE logic resides in `server/routes/sf-oauth.router.ts` and `server/services/salesforce-oauth.service.ts`.
+- **PKCE Best Practices**: Follows PKCE best practices by building a custom auth URL with a code verifier and code challenge.
+- **Pluggable Architecture**: Uses an in-memory store as a database for demonstration. See `server/store/types.ts` for the store interface. You can easily plug and play postgres or redis for your own app.
+- **API Client**: The `server/client/SalesforceClient.ts` is a minimal and powerful API client singleton which does `query`, `queryAll`, `request` and other operations.
+- **Semaphore Auto-Refresh Logic**: The `SalesforceConfig` hook (`server/middleware/sf-connection.middleware.ts`) automatically handles refreshing expired tokens. If concurrent requests are made while a refresh is in progress, the requests wait for the original refresh to finish before proceeding.
+- **Sample Protected Route**: `GET /api/sf/limits` is included as a minimal end-to-end smoke test — it calls the Salesforce `/limits` endpoint using the stored access token, so you can verify the OAuth flow and token refresh are working correctly.
 
 ## Layout
 
@@ -86,6 +101,61 @@ export default { port: appContext.env.PORT, fetch: app.fetch };
 - **Active connection** (keyed by `sessionId`): `saveConnection` / `getConnection` / `updateTokens` / `deleteConnection`
 
 For a multi-user app, key connections by `userId` instead of `sessionId`.
+
+## Scope & design constraints
+
+This template is intentionally minimal: **one Salesforce connection per session ID**. The `TokenStore` interface is keyed only by `sessionId`, so `getConnection` returns a single `StoredSalesforceConnection | null` and `saveConnection` overwrites whatever was there.
+
+If you need multiple orgs per session (e.g. a user connected to both production and a sandbox simultaneously), you would introduce a `connectionId` dimension to every `TokenStore` method and teach the middleware which connection to load on each request (via a query param, header, or a "default connection" pointer stored on the session).
+
+## Happy path flow
+
+```mermaid
+sequenceDiagram
+    actor Browser
+    participant Server
+    participant TokenStore
+    participant Salesforce
+
+    Note over Browser,Server: First request — no cookie yet
+    Browser->>Server: GET /auth/sf/authorize
+    Server->>Server: sessionMiddleware: mint UUID sid,<br/>set signed httpOnly cookie
+    Server->>Server: generate PKCE pair (verifier + challenge) + state UUID
+    Server->>TokenStore: putPendingState(sid, { state, codeVerifier, ... })
+    Server-->>Browser: { authorizationUrl } + Set-Cookie: sid=<signed-uuid>
+
+    Browser->>Salesforce: redirect to authorizationUrl
+    Note over Browser,Salesforce: User logs in and grants consent
+    Salesforce-->>Browser: redirect to /auth/sf/callback?code=...&state=...
+
+    Browser->>Server: GET /auth/sf/callback?code=...&state=...
+    Server->>Server: sessionMiddleware: verify cookie → sid
+    Server->>TokenStore: takePendingState(sid, state) → { codeVerifier }
+    Server->>Salesforce: POST /token (code + codeVerifier)
+    Salesforce-->>Server: { access_token, refresh_token, instance_url, ... }
+    Server->>Salesforce: GET /userinfo (access_token)
+    Salesforce-->>Server: { user_id, organization_id, preferred_username }
+    Server->>TokenStore: saveConnection(sid, StoredSalesforceConnection)
+    Server-->>Browser: redirect to /?connected=1
+
+    Note over Browser,Server: Subsequent protected requests
+    Browser->>Server: GET /api/sf/limits (cookie: sid=...)
+    Server->>Server: sessionMiddleware: verify cookie → sid
+    Server->>TokenStore: getConnection(sid) → StoredSalesforceConnection
+    Server->>Server: build SalesforceClient, set c.var.sfClient
+    Server->>Salesforce: GET /services/data/vXX.X/limits (Bearer access_token)
+    Salesforce-->>Server: limits payload
+    Server-->>Browser: 200 { ... }
+
+    Note over Browser,Server: Token expired — auto-refresh
+    Browser->>Server: GET /api/sf/limits (cookie: sid=...)
+    Server->>Salesforce: GET /limits → 401
+    Server->>Salesforce: POST /token (refresh_token) → new access_token
+    Server->>TokenStore: updateTokens(sid, { accessToken, ... })
+    Server->>Salesforce: GET /limits (new access_token) — retry once
+    Salesforce-->>Server: limits payload
+    Server-->>Browser: 200 { ... }
+```
 
 ## How auto-refresh works
 
