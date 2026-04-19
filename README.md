@@ -1,6 +1,6 @@
 # Salesforce OAuth 2.0 PKCE — Hono + Bun Backend Template
 
-![Screenshot of the App](assets/screenshot_1.png)
+![Screenshot of the App](assets/screenshot.png)
 
 Production-ready Salesforce Connected App OAuth 2.0 (PKCE + refresh token) backend built with **Hono** and **Bun**. Auto-refreshing `SalesforceClient`, pluggable token store — no DB lock-in, bring your own persistence.
 
