@@ -1,5 +1,5 @@
 {
-  "name": "bun-hono-salesforce-backend",
+  "name": "salesforce-oauth-pkce-hono-bun",
   "version": "0.1.0",
   "description": "Hono backend with Salesforce OAuth (PKCE), auto-refreshing SalesforceClient, and a pluggable token store.",
   "author": "Shri",
