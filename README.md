@@ -192,4 +192,4 @@ To verify end-to-end: fill in `.env` with a real Connected App, run `bun dev`, o
 
 ## License
 
-MIT — Copyright (c) 2026 Shri.
+MIT — Copyright (c) 2026 Shridhar Puntambekar.
