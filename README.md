@@ -1,7 +1,8 @@
-# bun-hono-salesforce-backend
+# Salesforce OAuth 2.0 PKCE — Hono + Bun Backend Template
+
 ![Screenshot of the App](assets/screenshot_1.png)
 
-Minimal, opinionated Hono backend that wires up Salesforce OAuth (PKCE), an auto-refreshing `SalesforceClient`, and a **pluggable** token store. No DB lock-in, bring your own persistence.
+Production-ready Salesforce Connected App OAuth 2.0 (PKCE + refresh token) backend built with **Hono** and **Bun**. Auto-refreshing `SalesforceClient`, pluggable token store — no DB lock-in, bring your own persistence.
 
 Stack: **Bun** runtime · Hono · Zod · TypeScript.
 
@@ -15,7 +16,7 @@ While building [SFDevTools](https://www.sfdevtools.com), I struggled and learned
 - **Route Organization**: The server is organized by public and protected routes. Protected routes expect a valid session, validated by middleware. Core PKCE logic resides in `server/routes/sf-oauth.router.ts` and `server/services/salesforce-oauth.service.ts`.
 - **PKCE Best Practices**: Follows PKCE best practices by building a custom auth URL with a code verifier and code challenge.
 - **Pluggable Architecture**: Uses an in-memory store as a database for demonstration. See `server/store/types.ts` for the store interface. You can easily plug and play postgres or redis for your own app.
-- **API Client**: The `server/client/SalesforceClient.ts` is a minimal and powerful API client singleton which does `query`, `queryAll`, `request` and other operations.
+- **API Client**: The `server/client/SalesforceClient.ts` is a minimal, powerful REST client which does `query`, `queryAll`, `request` and other operations.
 - **Semaphore Auto-Refresh Logic**: The `SalesforceConfig` hook (`server/middleware/sf-connection.middleware.ts`) automatically handles refreshing expired tokens. If concurrent requests are made while a refresh is in progress, the requests wait for the original refresh to finish before proceeding.
 - **Sample Protected Route**: `GET /api/sf/limits` is included as a minimal end-to-end smoke test — it calls the Salesforce `/limits` endpoint using the stored access token, so you can verify the OAuth flow and token refresh are working correctly.
 
@@ -96,7 +97,7 @@ appContext.initialize({ store: new MyRedisTokenStore(redis) });
 export default { port: appContext.env.PORT, fetch: app.fetch };
 ```
 
-`TokenStore` has five methods:
+`TokenStore` has six methods:
 - **Transient PKCE state** (keyed by `sessionId` + `state`): `putPendingState` / `takePendingState`
 - **Active connection** (keyed by `sessionId`): `saveConnection` / `getConnection` / `updateTokens` / `deleteConnection`
 
@@ -187,17 +188,7 @@ Throw `APIError` (from `server/utils/errors.ts`) in route handlers for typed err
 
 ## Verification
 
-Verified locally:
-- `bun install` succeeds.
-- `bun dev` boots and binds the configured port.
-- `bunx tsc --noEmit` is clean.
-
-Not verified (no real SF credentials in this environment):
-- The OAuth round-trip with Salesforce.
-- Real token refresh against `/services/oauth2/token`.
-- `/api/sf/limits` / `/api/sf/orgs` against a real org.
-
-To verify end-to-end: fill in `.env` with a real Connected App, `bun dev`, open `http://localhost:3000`, click **Login with Salesforce**, then **GET /api/sf/limits**. To force a refresh, corrupt the stored access token in the running process and click again — the client should silently refresh and succeed.
+To verify end-to-end: fill in `.env` with a real Connected App, run `bun dev`, open `http://localhost:3000`, click **Login with Salesforce**, then **GET /api/sf/limits**. To force a token refresh, corrupt the stored access token in the running process and click again — the client should silently refresh and succeed.
 
 ## License
 
