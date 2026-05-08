@@ -53,6 +53,13 @@ public/
 .env.example
 ```
 
+## Git hooks
+
+```
+git push
+  └─ tsc --noEmit   ← full type-check before anything reaches the remote
+```
+
 ## Setup
 
 ```sh
